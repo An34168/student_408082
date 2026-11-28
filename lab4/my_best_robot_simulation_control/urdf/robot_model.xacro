@@ -392,4 +392,14 @@
     <child link="rear_support"/>
     <origin xyz="-0.085 0 -0.135" rpy="0 0 0"/>
 </joint>
+<gazebo>
+    <plugin
+        filename="gz-sim-pose-publisher-system"
+        name="gz::sim::systems::PosePublisher">
+
+        <publish_model_pose>true</publish_model_pose>
+        <update_frequency>30</update_frequency>
+
+    </plugin>
+</gazebo>
 </robot>
