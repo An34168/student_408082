@@ -27,9 +27,13 @@ setup(
             os.path.join('share', package_name, 'urdf'),
             glob('urdf/*')
         ),
-        (
+                (
             os.path.join('share', package_name, 'config'),
             glob('config/*.yaml')
+        ),
+        (
+            os.path.join('share', package_name, 'worlds'),
+            glob('worlds/*.world')
         ),
     ],
     install_requires=['setuptools'],

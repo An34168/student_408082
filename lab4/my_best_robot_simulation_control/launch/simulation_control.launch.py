@@ -1,13 +1,10 @@
+
 import os
-import tempfile
 import xacro
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import (
-    IncludeLaunchDescription,
-    RegisterEventHandler
-)
+from launch.actions import IncludeLaunchDescription, RegisterEventHandler
 from launch.event_handlers import OnProcessExit
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch_ros.actions import Node
@@ -26,13 +23,11 @@ def generate_launch_description():
         package_dir, 'config', 'controllers.yaml'
     )
 
-    robot_description = xacro.process_file(robot_file).toxml()
+    world_file = os.path.join(
+        package_dir, 'worlds', 'empty.world'
+    )
 
-    with tempfile.NamedTemporaryFile(
-        mode='w', suffix='.urdf', delete=False
-    ) as file:
-        file.write(robot_description)
-        urdf_file = file.name
+    robot_description = xacro.process_file(robot_file).toxml()
 
     gazebo = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
@@ -43,7 +38,7 @@ def generate_launch_description():
             )
         ),
         launch_arguments={
-            'gz_args': '-s -r empty.sdf'
+            'gz_args': '-s -r -v 3 ' + world_file
         }.items()
     )
 
@@ -71,7 +66,7 @@ def generate_launch_description():
         executable='create',
         arguments=[
             '-world', 'empty',
-            '-file', urdf_file,
+            '-topic', '/robot_description',
             '-name', 'my_best_robot',
             '-z', '0.2'
         ],
@@ -84,7 +79,7 @@ def generate_launch_description():
         arguments=[
             'joint_state_broadcaster',
             '--controller-manager', '/controller_manager',
-            '--controller-manager-timeout', '60'
+            '--controller-manager-timeout', '120'
         ],
         output='screen'
     )
@@ -95,7 +90,7 @@ def generate_launch_description():
         arguments=[
             'velocity_controller',
             '--controller-manager', '/controller_manager',
-            '--controller-manager-timeout', '60',
+            '--controller-manager-timeout', '120',
             '--param-file', controllers_file
         ],
         output='screen'
@@ -105,6 +100,7 @@ def generate_launch_description():
         package=package_name,
         executable='diff_drive',
         name='diff_drive',
+        parameters=[{'use_sim_time': True}],
         output='screen'
     )
 
@@ -112,10 +108,13 @@ def generate_launch_description():
         RegisterEventHandler(
             OnProcessExit(
                 target_action=spawn_robot,
-                on_exit=[
-                    joint_state_broadcaster,
-                    velocity_controller
-                ]
+                on_exit=[joint_state_broadcaster]
+            )
+        ),
+        RegisterEventHandler(
+            OnProcessExit(
+                target_action=joint_state_broadcaster,
+                on_exit=[velocity_controller]
             )
         ),
         gazebo,
