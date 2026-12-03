@@ -1,3 +1,4 @@
+
 import os
 import xacro
 
@@ -8,7 +9,7 @@ from launch.actions import (
     DeclareLaunchArgument,
     IncludeLaunchDescription,
     RegisterEventHandler,
-    TimerAction
+    OpaqueFunction
 )
 from launch.conditions import IfCondition
 from launch.event_handlers import OnProcessExit
@@ -41,16 +42,26 @@ def generate_launch_description():
         robot_file
     ).toxml()
 
-    gazebo = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(
-            os.path.join(
-                gz_pkg, 'launch', 'gz_sim.launch.py'
+    def launch_gazebo(context):
+        gui = LaunchConfiguration('gui').perform(context)
+
+        if gui.lower() == 'true':
+            gz_args = '-r -v 3 ' + world
+        else:
+            gz_args = '-s -r -v 3 --headless-rendering ' + world
+
+        return [
+            IncludeLaunchDescription(
+                PythonLaunchDescriptionSource(
+                    os.path.join(
+                        gz_pkg, 'launch', 'gz_sim.launch.py'
+                    )
+                ),
+                launch_arguments={
+                    'gz_args': gz_args
+                }.items()
             )
-        ),
-        launch_arguments={
-            'gz_args': '-r ' + world
-        }.items()
-    )
+        ]
 
     robot_state_publisher = Node(
         package='robot_state_publisher',
@@ -68,7 +79,7 @@ def generate_launch_description():
         arguments=[
             '-world', 'lab5_world',
             '-topic', '/robot_description',
-            '-name', 'my_robot',
+            '-name', 'my_best_robot',
             '-x', '0',
             '-y', '0',
             '-z', '0.17'
@@ -119,12 +130,7 @@ def generate_launch_description():
 
     def after_spawn(event, context):
         if event.returncode == 0:
-            return [
-                TimerAction(
-                    period=3.0,
-                    actions=[avoidance]
-                )
-            ]
+            return [avoidance, rviz]
         return []
 
     return LaunchDescription([
@@ -132,24 +138,20 @@ def generate_launch_description():
             'autonomous', default_value='true'
         ),
         DeclareLaunchArgument(
-            'rviz', default_value='true'
+            'gui', default_value='false'
         ),
-        gazebo,
-        robot_state_publisher,
-        joint_state_publisher,
-        bridge,
+        DeclareLaunchArgument(
+            'rviz', default_value='false'
+        ),
         RegisterEventHandler(
             OnProcessExit(
                 target_action=spawn_robot,
                 on_exit=after_spawn
             )
         ),
-        TimerAction(
-            period=5.0,
-            actions=[spawn_robot]
-        ),
-        TimerAction(
-            period=8.0,
-            actions=[rviz]
-        )
+        OpaqueFunction(function=launch_gazebo),
+        robot_state_publisher,
+        joint_state_publisher,
+        bridge,
+        spawn_robot
     ])
